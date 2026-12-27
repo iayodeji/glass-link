@@ -4,9 +4,11 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -22,6 +24,22 @@ type event struct {
 	params json.RawMessage
 }
 
+// tail keeps the last thing the browser said, so we can explain why it closed.
+type tail struct {
+	mu sync.Mutex
+	b  []byte
+}
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.b = append(t.b, p...)
+	if len(t.b) > 1500 {
+		t.b = t.b[len(t.b)-1500:]
+	}
+	return len(p), nil
+}
+
 // Browser is one hidden Chromium or Edge, shared by all viewers. Each viewer gets a separate, private context.
 type Browser struct {
 	cmd    *exec.Cmd
@@ -32,6 +50,8 @@ type Browser struct {
 	wait   map[int64]chan reply
 	events map[string]chan event
 	gone   chan struct{}
+
+	stopping atomic.Bool
 }
 
 var errGone = errors.New("the hidden browser closed")
@@ -108,7 +128,12 @@ func (b *Browser) read(r *bufio.Reader) {
 		b.mu.Unlock()
 	}
 	close(b.gone)
-	b.cmd.Wait()
+	err := b.cmd.Wait()
+	if t := b.cmd.Stderr.(*tail); !b.stopping.Load() {
+		t.mu.Lock()
+		log.Printf("the hidden browser closed by itself (%v). It last said: %s", err, t.b)
+		t.mu.Unlock()
+	}
 	os.RemoveAll(b.dir)
 }
 
@@ -155,6 +180,7 @@ func (b *Browser) alive() bool {
 }
 
 func (b *Browser) stop() {
+	b.stopping.Store(true)
 	b.send("", "Browser.close", nil)
 	select {
 	case <-b.gone:
