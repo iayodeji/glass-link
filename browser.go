@@ -4,9 +4,11 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -40,6 +42,12 @@ func (t *tail) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+func (t *tail) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return strings.TrimSpace(string(t.b))
+}
+
 // Browser is one hidden Chromium or Edge, shared by all viewers. Each viewer gets a separate, private context.
 type Browser struct {
 	cmd    *exec.Cmd
@@ -49,29 +57,44 @@ type Browser struct {
 	id     int64
 	wait   map[int64]chan reply
 	events map[string]chan event
-	gone   chan struct{}
+	gone   chan struct{} // it no longer answers
+	exited chan struct{} // it is fully closed
 
 	stopping atomic.Bool
 }
 
 var errGone = errors.New("the hidden browser closed")
 
-func findBrowser() string {
-	for _, p := range []string{os.Getenv("GLASS_BROWSER"), `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`, `C:\Program Files\Google\Chrome\Application\chrome.exe`, "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"} {
-		if p != "" {
-			if _, err := os.Stat(p); err == nil {
-				return p
-			}
+// browsers lists what is installed, best first. GLASS_BROWSER overrides it.
+func browsers() (found []string) {
+	if p := os.Getenv("GLASS_BROWSER"); p != "" {
+		return []string{p}
+	}
+	for _, p := range []string{`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`, `C:\Program Files\Google\Chrome\Application\chrome.exe`, "/usr/bin/google-chrome", "/usr/bin/microsoft-edge", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"} {
+		if _, err := os.Stat(p); err == nil {
+			found = append(found, p)
 		}
 	}
-	return ""
+	return
 }
 
+// startBrowser tries each installed browser until one starts, and explains the ones that did not.
 func startBrowser() (*Browser, error) {
-	bin := findBrowser()
-	if bin == "" {
-		return nil, errors.New("no Chromium, Chrome or Edge found; set GLASS_BROWSER to its path")
+	all := []error{}
+	for _, bin := range browsers() {
+		b, err := launch(bin)
+		if err == nil {
+			return b, nil
+		}
+		all = append(all, err)
 	}
+	if len(all) == 0 {
+		return nil, errors.New("no Chrome, Edge or Chromium found; install one, or set GLASS_BROWSER to its path")
+	}
+	return nil, errors.Join(all...)
+}
+
+func launch(bin string) (*Browser, error) {
 	dir, err := os.MkdirTemp("", "glass-")
 	if err != nil {
 		return nil, err
@@ -80,13 +103,17 @@ func startBrowser() (*Browser, error) {
 	cmd, w, r, err := startPiped(bin, []string{"--headless=new", "--user-data-dir=" + dir, "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--mute-audio", "--hide-scrollbars", "--disable-smooth-scrolling", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", "about:blank"})
 	if err != nil {
 		os.RemoveAll(dir)
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", bin, err)
 	}
-	b := &Browser{cmd: cmd, in: w, dir: dir, wait: map[int64]chan reply{}, events: map[string]chan event{}, gone: make(chan struct{})}
+	b := &Browser{cmd: cmd, in: w, dir: dir, wait: map[int64]chan reply{}, events: map[string]chan event{}, gone: make(chan struct{}), exited: make(chan struct{})}
 	go b.read(bufio.NewReaderSize(r, 1<<20))
 	if _, err := b.call("", "Browser.getVersion", nil, 20*time.Second); err != nil {
 		b.stop()
-		return nil, err
+		why := cmd.Stderr.(*tail).String()
+		if strings.Contains(why, "sandbox") {
+			why += "\n(Linux is blocking the sandbox that keeps shared pages away from your server. See \"On Linux\" in the README.)"
+		}
+		return nil, fmt.Errorf("%s did not start: %w. It said: %s", bin, err, why)
 	}
 	return b, nil
 }
@@ -129,11 +156,10 @@ func (b *Browser) read(r *bufio.Reader) {
 	}
 	close(b.gone)
 	err := b.cmd.Wait()
-	if t := b.cmd.Stderr.(*tail); !b.stopping.Load() {
-		t.mu.Lock()
-		log.Printf("the hidden browser closed by itself (%v). It last said: %s", err, t.b)
-		t.mu.Unlock()
+	if !b.stopping.Load() {
+		log.Printf("the hidden browser closed by itself (%v). It said: %s", err, b.cmd.Stderr)
 	}
+	close(b.exited)
 	os.RemoveAll(b.dir)
 }
 
@@ -187,7 +213,10 @@ func (b *Browser) stop() {
 	case <-time.After(4 * time.Second):
 		b.cmd.Process.Kill()
 	}
-	time.Sleep(200 * time.Millisecond)
+	select {
+	case <-b.exited:
+	case <-time.After(3 * time.Second):
+	}
 	os.RemoveAll(b.dir)
 }
 

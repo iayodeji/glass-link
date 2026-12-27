@@ -18,17 +18,16 @@ jobs:
         with:
           node-version: 24
       - run: go vet ./... && go build -o glasslink . && go test .
-      - name: Which browser, which pipe
+      - name: Every installed browser starts, or says why not
         run: |
-          ls -l /usr/bin/google-chrome /usr/bin/chromium /usr/bin/chromium-browser > why.txt 2>&1
-          go test -count=1 -run TestWhy -v . >> why.txt 2>&1
-          cat why.txt
-          echo "::notice title=why::$(sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g' why.txt)"
+          go test -count=1 -run TestBrowsers -v . > browsers.txt 2>&1; code=$?
+          cat browsers.txt
+          echo "::notice title=browsers::$(sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g' browsers.txt)"
+          exit $code
         shell: bash {0}
       - name: Browser checks on Linux
         run: |
           google-chrome --version
-          export GLASS_DEBUG=1
           node tests/browser_test.js > result.txt 2>&1; code=$?
           node tests/measure.js slow > speed.txt 2>&1 || true
           cat result.txt speed.txt
