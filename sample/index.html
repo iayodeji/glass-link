@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Harvest, a sample site</title>
+<style>
+*{box-sizing:border-box;margin:0}body{font:16px/1.55 system-ui,sans-serif;background:#F4F1E8;color:#22301F;display:grid;grid-template-columns:108px 1fr;min-height:100vh}
+nav{position:sticky;top:0;height:100vh;background:#22301F;padding-top:84px}nav a{display:grid;place-items:center;height:73px;margin:0 8px 8px;border-radius:12px;color:#E7EBD9;text-decoration:none;font-weight:600}nav a:hover{background:#35492F}nav a[aria-current]{background:#D8EE8F;color:#22301F}
+main{padding:20px 40px 60px;max-width:1200px}input{width:420px;height:44px;border:0;border-radius:10px;background:#fff;padding:0 15px;font:inherit}
+header{background:#D8EE8F;border-radius:16px;padding:28px 34px;margin:20px 0;display:flex;gap:26px;align-items:center}header b{font-size:84px;line-height:.9;letter-spacing:-.05em}h1{font-size:30px;line-height:1.2}
+ul{list-style:none;padding:0;display:grid;gap:8px}li button{width:100%;text-align:left;font:inherit;background:#fff;border:0;border-radius:12px;padding:16px 20px;cursor:pointer;transition:background .12s}li button:hover{background:#E7EBD9}li button[aria-pressed=true]{background:#22301F;color:#fff}small{display:block;opacity:.7}
+</style></head><body>
+<nav aria-label="Main"></nav><main><input id="find" type="search" placeholder="Search the farm" aria-label="Search the farm"><header><b id="n"></b><div><h1 id="t"></h1><p id="d"></p></div></header><ul id="list"></ul></main>
+<script src="data.js"></script>
+<script>
+// A small made-up site for trying and testing Glass link. Everything here is invented.
+const $ = s => document.querySelector(s), picked = new Set();
+const page = () => FARM[location.hash.slice(1)] ? location.hash.slice(1) : 'today';
+function draw() {
+  const p = FARM[page()], q = $('#find').value.trim().toLowerCase(), rows = p.rows.filter(r => r.join(' ').toLowerCase().includes(q));
+  $('nav').innerHTML = Object.keys(FARM).map(k => `<a href="#${k}" ${k === page() ? 'aria-current="page"' : ''}>${FARM[k].name}</a>`).join('');
+  $('#n').textContent = rows.length; $('#t').textContent = p.title; $('#d').textContent = p.about;
+  $('#list').innerHTML = rows.map(r => `<li><button aria-pressed="${picked.has(r[0])}"></button></li>`).join('');
+  document.querySelectorAll('#list button').forEach((b, i) => { const s = document.createElement('small'); s.textContent = rows[i][1]; b.append(rows[i][0], s); b.onclick = () => { picked.has(rows[i][0]) ? picked.delete(rows[i][0]) : picked.add(rows[i][0]); draw(); }; });
+}
+addEventListener('hashchange', () => { $('#find').value = ''; draw(); scrollTo(0, 0); }); $('#find').oninput = draw; draw();
+</script></body></html>

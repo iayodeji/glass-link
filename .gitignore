@@ -1,0 +1,6 @@
+data/
+tests/out/
+__pycache__/
+*.exe
+/glasslink
+/glasslink-viewer
