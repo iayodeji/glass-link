@@ -37,3 +37,6 @@ Put it behind an HTTPS proxy. Browsers only allow device keys over HTTPS.
 - Prove who is sitting at the device, or that they own the email they typed
 - Load anything from other websites
 - Work with screen readers or phone keyboards
+
+## Licence
+MIT. See `LICENSE`.
