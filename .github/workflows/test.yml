@@ -1,0 +1,42 @@
+name: test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: go vet ./... && go build -o glasslink . && go test .
+      - name: Browser checks on Linux
+        run: |
+          google-chrome --version
+          node tests/browser_test.js > result.txt 2>&1; code=$?
+          node tests/measure.js slow > speed.txt 2>&1 || true
+          cat result.txt speed.txt
+          # Notices can be read without signing in, so anyone can see what passed.
+          say() { echo "::notice title=$1::$(sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g' "$2")"; }
+          say checks result.txt; say speed speed.txt
+          exit $code
+        shell: bash {0}
+  windows-app:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: false
+      - run: go vet ./... && go test . && go build -ldflags "-H windowsgui -s -w" -o glasslink-viewer.exe ./viewer
+        shell: bash

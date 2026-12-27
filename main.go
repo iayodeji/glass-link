@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -592,7 +593,7 @@ func main() {
 		}
 	}()
 	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, os.Interrupt)
+	signal.Notify(quit, os.Interrupt, syscall.SIGTERM) // servers stop programs with SIGTERM
 	go func() {
 		<-quit
 		c, stop := context.WithTimeout(context.Background(), 3*time.Second)
