@@ -18,6 +18,13 @@ jobs:
         with:
           node-version: 24
       - run: go vet ./... && go build -o glasslink . && go test .
+      - name: Which browser, which pipe
+        run: |
+          ls -l /usr/bin/google-chrome /usr/bin/chromium /usr/bin/chromium-browser > why.txt 2>&1
+          go test -count=1 -run TestWhy -v . >> why.txt 2>&1
+          cat why.txt
+          echo "::notice title=why::$(sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g' why.txt)"
+        shell: bash {0}
       - name: Browser checks on Linux
         run: |
           google-chrome --version

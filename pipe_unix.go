@@ -7,7 +7,10 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+	"time"
 )
+
+var keepGoMode bool
 
 // The browser is driven over private pipes (files 3 and 4), never a port, so no other program can reach its controls.
 func startPiped(bin string, args []string) (*exec.Cmd, *os.File, *os.File, error) {
@@ -26,11 +29,15 @@ func startPiped(bin string, args []string) (*exec.Cmd, *os.File, *os.File, error
 	}
 	// Go opens pipes in "don't wait" mode. Chromium reads an empty pipe in that mode as "they hung up" and quits.
 	for _, f := range cmd.ExtraFiles {
+		if keepGoMode {
+			break
+		}
 		if err := syscall.SetNonblock(int(f.Fd()), false); err != nil {
 			return nil, nil, nil, err
 		}
 	}
 	cmd.Stderr = &tail{}
+	cmd.WaitDelay = time.Second // helpers can outlive the browser; don't wait for them
 	err = cmd.Start()
 	childIn.Close()
 	childOut.Close()
