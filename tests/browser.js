@@ -1,6 +1,6 @@
 // Drives one hidden Edge over a private pipe, so there is no debugging port for anyone else to reach.
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
-const EDGE = process.env.GLASS_BROWSER || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(p => fs.existsSync(p));
+const EDGE = process.env.GLASS_BROWSER || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(p => fs.existsSync(p));
 class Browser {
   constructor() { this.id = 0; this.wait = new Map(); this.on = new Map(); }
   async start() {

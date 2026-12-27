@@ -9,7 +9,7 @@ Share a site as live pictures. The code stays on your server, and the viewer's o
 - For your most sensitive work, make a link that opens only in the Windows app. Its window is black in screenshots.
 
 ## Status
-Early. Tested on Windows 11 with Edge. It builds for Linux, but has not been run there yet, and nobody outside the project has reviewed its security.
+Early. Every change is tested on Linux with Google Chrome. The server and the Windows app are also tested by hand on Windows 11 with Edge. Nobody outside the project has reviewed its security.
 
 ## Run it
 - Try it with `sample/index.html`, a small made-up site
@@ -30,6 +30,23 @@ Put it behind an HTTPS proxy. Browsers only allow device keys over HTTPS.
 | `GLASS_VIEWERS` | most people viewing at once | `3` |
 | `GLASS_BROWSER` | path to the browser | found by itself |
 | `GLASS_APP` | the Windows app to offer on app-only links | `glasslink-viewer.exe` next to the server |
+
+## On Linux
+Install Google Chrome. Other browsers are tried too, but some Linux systems block the sandbox they need, and the server then prints the reason.
+
+Do not get round that with `--no-sandbox`. The sandbox is what keeps a shared page away from the rest of your server.
+
+For HTTPS, any proxy will do. With Caddy (not tested yet):
+
+```
+preview.example.com {
+	reverse_proxy 127.0.0.1:4600 {
+		flush_interval -1
+	}
+}
+```
+
+Then start the server with `GLASS_URL=https://preview.example.com`.
 
 ## What it does not do
 - Stop someone rebuilding the look from what they can see
